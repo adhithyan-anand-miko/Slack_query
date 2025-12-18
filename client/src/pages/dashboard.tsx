@@ -25,73 +25,141 @@ export default function Dashboard() {
   // File upload state
   const [uploadFile, setUploadFile] = useState<File | null>(null);
 
-  // Step 1: Fetch Slack Users
-  const handleFetchSlack = () => {
+  // Step 1: Fetch Slack Users (real API call)
+  const handleFetchSlack = async () => {
     setProcessingStep(1);
-    setTimeout(() => {
-      setSlackUsers(MOCK_SLACK_USERS);
+    try {
+      const res = await fetch("/api/fetch-slack-users", {
+        method: "POST",
+        credentials: "include",
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.ok) {
+        throw new Error(data.message || "Failed to fetch Slack users");
+      }
+
+      // Optionally: setSlackUsers(...) if you want to preview fetched users in the table
       setProcessingStep(null);
       setCurrentStep(2);
       toast({
         title: "Slack Users Fetched",
-        description: `Successfully fetched ${MOCK_SLACK_USERS.length} users from Slack.`,
+        description: `Successfully fetched ${data.count} users from Slack and wrote them to Google Sheets tab "${data.tab}".`,
       });
-    }, 1500);
+    } catch (err: any) {
+      console.error("Error fetching Slack users:", err);
+      setProcessingStep(null);
+      toast({
+        title: "Error",
+        description: err?.message || "Failed to fetch Slack users. Check server logs.",
+        variant: "destructive",
+      });
+    }
   };
 
-  // Step 2: Upload Users
-  const handleUpload = () => {
+  // Step 2: Upload Users (CSV -> "New Users" sheet)
+  const handleUpload = async () => {
     if (!uploadFile) return;
-    
+
     setProcessingStep(2);
-    setTimeout(() => {
-      const mockUploaded: User[] = [
-        { id: "N1", firstName: "Sarah", lastName: "Connor", status: "new" },
-        { id: "N2", firstName: "John", lastName: "Doe", status: "new" },
-        { id: "N3", firstName: "Jane", lastName: "Smith", status: "new" },
-      ];
-      setNewUsers(mockUploaded);
+    try {
+      const formData = new FormData();
+      formData.append("file", uploadFile);
+
+      const res = await fetch("/api/upload-users", {
+        method: "POST",
+        body: formData,
+        credentials: "include",
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.ok) {
+        throw new Error(data.message || "Failed to upload user list");
+      }
+
       setProcessingStep(null);
       setCurrentStep(3);
       toast({
         title: "File Uploaded",
-        description: "User list has been successfully uploaded.",
+        description: `User list has been written to sheet "${data.tab}" (${data.count} rows).`,
       });
-    }, 1500);
+
+      // Optionally, you can clear local newUsers/processedUsers or fetch preview from backend later
+    } catch (err: any) {
+      console.error("Error uploading users:", err);
+      setProcessingStep(null);
+      toast({
+        title: "Error",
+        description: err?.message || "Failed to upload user list. Check server logs.",
+        variant: "destructive",
+      });
+    }
   };
 
-  // Step 3: Process Users
-  const handleProcessUsers = () => {
+  // Step 3: Process Users (clean, split, flag duplicates -> "New Users-Processed")
+  const handleProcessUsers = async () => {
     setProcessingStep(3);
-    setTimeout(() => {
-      const processed = newUsers.map(u => ({ ...u, status: "processed" as const }));
-      setProcessedUsers(processed);
+    try {
+      const res = await fetch("/api/process-users", {
+        method: "POST",
+        credentials: "include",
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.ok) {
+        throw new Error(data.message || "Failed to process users");
+      }
+
       setProcessingStep(null);
       setCurrentStep(4);
       toast({
         title: "Users Processed",
-        description: "Names have been standardized and formatted.",
+        description: `Processed ${data.count} names in "${data.tab}" (${data.duplicates} duplicates).`,
       });
-    }, 1500);
+
+      // Optionally later: fetch processed preview from backend to show in the table
+    } catch (err: any) {
+      console.error("Error processing users:", err);
+      setProcessingStep(null);
+      toast({
+        title: "Error",
+        description: err?.message || "Failed to process users. Check server logs.",
+        variant: "destructive",
+      });
+    }
   };
 
-  // Step 4: Generate Emails
-  const handleGenerateEmails = () => {
+  // Step 4: Generate Emails (unique, written to "New Users-Processed" column D)
+  const handleGenerateEmails = async () => {
     setProcessingStep(4);
-    setTimeout(() => {
-      const withEmails = processedUsers.map(u => ({
-        ...u,
-        email: `${u.firstName.toLowerCase()}.${u.lastName.toLowerCase()}@company.com`,
-        status: "completed" as const
-      }));
-      setProcessedUsers(withEmails);
+    try {
+      const res = await fetch("/api/generate-emails", {
+        method: "POST",
+        credentials: "include",
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.ok) {
+        throw new Error(data.message || "Failed to generate emails");
+      }
+
       setProcessingStep(null);
       setCurrentStep(5);
       toast({
         title: "Emails Generated",
-        description: "Unique email addresses have been generated for all users.",
+        description: `Generated ${data.count} unique emails in "${data.tab}".`,
       });
-    }, 2000);
+
+      // Optionally later: fetch rows from "New Users-Processed" to display in the table
+    } catch (err: any) {
+      console.error("Error generating emails:", err);
+      setProcessingStep(null);
+      toast({
+        title: "Error",
+        description: err?.message || "Failed to generate emails. Check server logs.",
+        variant: "destructive",
+      });
+    }
   };
 
   // Step 5: Download
